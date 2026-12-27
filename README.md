@@ -1,5 +1,5 @@
 # Kirana AI Backend
 
-Initial Django project for a kirana shop backend. The scaffold uses Django's standard `startproject` command.
+Django backend for a kirana shop. The initial inventory app contains models for shops and products.
 
-This checkout currently contains the project setup only.
+Prices are stored in paise and stock in pieces, grams or millilitres.

@@ -1,0 +1,41 @@
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
+from django.test import TestCase
+
+from .models import Product, Shop
+
+
+class ProductTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_user(username='shop-owner')
+        self.shop = Shop.objects.create(owner=user, name='Kirana Shop')
+
+    def create_product(self, shop=None, price_paise=6000):
+        return Product.objects.create(
+            shop=shop or self.shop,
+            sku='RICE-01',
+            name='Rice',
+            unit=Product.Unit.KG,
+            price_paise=price_paise,
+        )
+
+    def test_new_product_starts_with_zero_stock(self):
+        product = self.create_product()
+        self.assertEqual(product.stock, 0)
+        self.assertEqual(product.price_paise, 6000)
+
+    def test_sku_is_unique_within_shop(self):
+        self.create_product()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.create_product()
+
+    def test_same_sku_allowed_in_another_shop(self):
+        self.create_product()
+        user = get_user_model().objects.create_user(username='another-owner')
+        shop = Shop.objects.create(owner=user, name='Another Shop')
+        self.create_product(shop=shop)
+        self.assertEqual(Product.objects.filter(sku='RICE-01').count(), 2)
+
+    def test_product_price_must_be_positive(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.create_product(price_paise=0)
