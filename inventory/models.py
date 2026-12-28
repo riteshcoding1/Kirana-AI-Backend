@@ -11,6 +11,17 @@ class Shop(models.Model):
         return self.name
 
 
+class ProductQuerySet(models.QuerySet):
+    def for_owner(self, owner):
+        return self.filter(shop__owner=owner)
+
+    def search(self, term):
+        term = term.strip()
+        if not term:
+            return self
+        return self.filter(Q(sku__icontains=term) | Q(name__icontains=term))
+
+
 class Product(models.Model):
     class Unit(models.TextChoices):
         PIECE = 'pc', 'Piece or packet'
@@ -24,6 +35,7 @@ class Product(models.Model):
     price_paise = models.PositiveBigIntegerField()
     # Stock is stored in pieces, grams or millilitres.
     stock = models.PositiveBigIntegerField(default=0)
+    objects = ProductQuerySet.as_manager()
 
     class Meta:
         ordering = ['name', 'sku']

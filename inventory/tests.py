@@ -36,6 +36,27 @@ class ProductTests(TestCase):
         self.create_product(shop=shop)
         self.assertEqual(Product.objects.filter(sku='RICE-01').count(), 2)
 
+    def test_search_by_name_or_sku(self):
+        rice = self.create_product()
+        Product.objects.create(
+            shop=self.shop, sku='SOAP-01', name='Soap',
+            unit=Product.Unit.PIECE, price_paise=3000,
+        )
+        products = Product.objects.for_owner(self.shop.owner)
+        self.assertEqual(list(products.search(' riCe ')), [rice])
+        self.assertEqual(list(products.search('rice-0')), [rice])
+        self.assertEqual(products.search(' ').count(), 2)
+        self.assertFalse(products.search('tea').exists())
+
+    def test_search_is_scoped_to_shop_owner(self):
+        rice = self.create_product()
+        user = get_user_model().objects.create_user(username='second-owner')
+        shop = Shop.objects.create(owner=user, name='Second Shop')
+        self.create_product(shop=shop)
+
+        products = Product.objects.for_owner(self.shop.owner).search('rice')
+        self.assertEqual(list(products), [rice])
+
     def test_product_price_must_be_positive(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.create_product(price_paise=0)
