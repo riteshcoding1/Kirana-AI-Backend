@@ -39,3 +39,32 @@ class ProductTests(TestCase):
     def test_product_price_must_be_positive(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.create_product(price_paise=0)
+
+
+class InventoryAdminTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user(username='owner')
+        self.shop = Shop.objects.create(owner=self.owner, name='Test Shop')
+        Product.objects.create(
+            shop=self.shop, sku='RICE-01', name='Rice',
+            unit=Product.Unit.KG, price_paise=6000,
+        )
+        Product.objects.create(
+            shop=self.shop, sku='SOAP-01', name='Soap',
+            unit=Product.Unit.PIECE, price_paise=3000,
+        )
+
+    def test_admin_can_search_products(self):
+        admin_user = get_user_model().objects.create_superuser(username='admin')
+        self.client.force_login(admin_user)
+        response = self.client.get('/admin/inventory/product/', {'q': 'RICE-01'})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'RICE-01')
+        self.assertNotContains(response, 'SOAP-01')
+
+    def test_shop_owner_cannot_access_admin(self):
+        self.client.force_login(self.owner)
+        response = self.client.get('/admin/inventory/product/')
+        self.assertRedirects(
+            response, '/admin/login/?next=/admin/inventory/product/'
+        )
