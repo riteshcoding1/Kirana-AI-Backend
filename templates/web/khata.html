@@ -1,0 +1,177 @@
+{% extends "web/base.html" %}
+{% block title %}Khata · Kirana AI{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Digital Khata & Paisa Mila</h1>
+    <p class="subtitle">Track customer credit, preview repayments before confirming, and print receipts.</p>
+  </div>
+</div>
+
+<div id="khata-notice"></div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Customers</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Name</th><th>Phone</th><th>Udhari</th><th></th></tr></thead>
+        <tbody>
+          {% for c in customers %}
+            <tr>
+              <td>
+                {{ c.name }}
+                {% if c.is_overdue %}<span class="badge overdue">Overdue</span>{% endif %}
+              </td>
+              <td>{{ c.phone|default:"-" }}</td>
+              <td><strong>{{ c.formatted_outstanding }}</strong></td>
+              <td><a href="{% url 'web-khata' %}?customer={{ c.id }}">Open</a></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4">No customers yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;">
+    <h2>Add Customer</h2>
+    <form id="customer-form">
+      <div class="field"><label>Name</label><input name="name" required></div>
+      <div class="field"><label>Phone</label><input name="phone"></div>
+      <div class="field"><label>Email (optional)</label><input name="email" type="email"></div>
+      <button type="submit" class="btn">Save Customer</button>
+    </form>
+  </div>
+
+  <div class="card">
+    {% if selected %}
+      <h2>{{ selected.name }} · Balance {{ selected_outstanding }}</h2>
+      <form id="payment-form" data-customer="{{ selected.id }}">
+        <div class="field">
+          <label for="pay-amount">Amount received (₹)</label>
+          <input id="pay-amount" type="number" step="0.01" min="0.01" required>
+        </div>
+        <div class="field">
+          <label for="pay-method">Method</label>
+          <select id="pay-method">
+            <option value="cash">Cash</option>
+            <option value="upi">UPI</option>
+            <option value="bank">Bank transfer</option>
+          </select>
+        </div>
+        <button type="button" id="preview-btn" class="btn secondary">Review Payment</button>
+      </form>
+      <div id="preview-box" style="margin-top:12px;"></div>
+
+      <h2 style="margin-top:20px;">Transaction History</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Type</th><th>Description</th><th>Amount</th><th>Balance</th></tr></thead>
+          <tbody>
+            {% for e in entries %}
+              <tr>
+                <td>
+                  {% if e.is_credit %}<span class="badge ok">Credit</span>{% else %}<span class="badge warn">Debit</span>{% endif %}
+                </td>
+                <td>
+                  {{ e.description }}
+                  {% if e.payment_id %}<br><a href="{% url 'web-payment-receipt' e.payment_id %}">Receipt</a>{% endif %}
+                  {% if e.bill_id %}<br><a href="{% url 'web-bill-receipt' e.bill_id %}">Bill</a>{% endif %}
+                </td>
+                <td>{{ e.formatted_amount }}</td>
+                <td>{{ e.formatted_balance }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4">No transactions yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <h2>Select a customer</h2>
+      <p class="subtitle">Choose a customer from the left to view their Khata ledger and record Paisa Mila repayments.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const { apiRequest, el, formatPaise } = window.KiranaApp;
+    const notice = document.getElementById('khata-notice');
+
+    document.getElementById('customer-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      notice.innerHTML = '';
+      const fd = new FormData(e.target);
+      try {
+        const res = await apiRequest('/api/customers/', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: fd.get('name'),
+            phone: fd.get('phone') || '',
+            email: fd.get('email') || '',
+          }),
+        });
+        notice.appendChild(el('div', 'notice ok', 'Added customer ' + res.name + '. Refresh to open.'));
+        e.target.reset();
+      } catch (err) {
+        notice.appendChild(el('div', 'notice error', err.message));
+      }
+    });
+
+    const payForm = document.getElementById('payment-form');
+    const previewBtn = document.getElementById('preview-btn');
+    const previewBox = document.getElementById('preview-box');
+    if (payForm && previewBtn) {
+      previewBtn.addEventListener('click', async () => {
+        previewBox.innerHTML = '';
+        const amountPaise = Math.round(Number(document.getElementById('pay-amount').value || 0) * 100);
+        const method = document.getElementById('pay-method').value;
+        const customer = Number(payForm.dataset.customer);
+        const idemKey = 'web-' + customer + '-' + amountPaise + '-' + Date.now();
+        try {
+          const prev = await apiRequest('/api/payments/preview/', {
+            method: 'POST',
+            body: JSON.stringify({ customer, amount_paise: amountPaise, idempotency_key: idemKey }),
+          });
+          const card = el('div', 'confirm-card');
+          const txt = el('div', '', prev.customer_name + ': ' + prev.formatted_current_balance + ' − ' + prev.formatted_payment_amount + ' → ' + prev.formatted_balance_after);
+          const confirmBtn = el('button', 'btn ok sm', 'Confirm Paisa Mila');
+          confirmBtn.type = 'button';
+          confirmBtn.addEventListener('click', async () => {
+            confirmBtn.disabled = true;
+            try {
+              const saved = await apiRequest('/api/payments/', {
+                method: 'POST',
+                body: JSON.stringify({
+                  customer,
+                  amount_paise: amountPaise,
+                  method,
+                  idempotency_key: idemKey,
+                }),
+              });
+              card.classList.add('done');
+              card.innerHTML = '';
+              const msg = el('span', '', 'Recorded ' + saved.receipt_number + ' (' + formatPaise(saved.amount_paise) + '). ');
+              const link = el('a', '', 'Print Receipt');
+              link.href = '/payments/' + saved.id + '/receipt/';
+              card.appendChild(msg);
+              card.appendChild(link);
+            } catch (err) {
+              confirmBtn.disabled = false;
+              previewBox.appendChild(el('div', 'notice error', err.message));
+            }
+          });
+          card.appendChild(txt);
+          card.appendChild(confirmBtn);
+          previewBox.appendChild(card);
+        } catch (err) {
+          previewBox.appendChild(el('div', 'notice error', err.message));
+        }
+      });
+    }
+  })();
+</script>
+{% endblock %}

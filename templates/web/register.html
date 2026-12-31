@@ -1,0 +1,52 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Register · Kirana AI</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <div class="auth-page">
+    <div class="card auth-card">
+      <div class="brand" style="padding:0 0 12px;">
+        <span class="brand-dot">K</span>
+        <span>Kirana AI</span>
+      </div>
+      <h1 style="margin:0 0 6px;font-size:1.35rem;">Open your digital shop</h1>
+      <p class="subtitle" style="margin-bottom:16px;">Create your shopkeeper account and shop profile.</p>
+      {% if errors %}
+        <div class="notice error">{{ errors }}</div>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+        <div class="field">
+          <label for="id_first_name">Your name</label>
+          <input id="id_first_name" name="first_name" type="text" value="{{ values.first_name }}" placeholder="Ramesh">
+        </div>
+        <div class="field">
+          <label for="id_shop_name">Shop name</label>
+          <input id="id_shop_name" name="shop_name" type="text" value="{{ values.shop_name }}" placeholder="Ramesh Kirana Store" required>
+        </div>
+        <div class="field">
+          <label for="id_username">Username</label>
+          <input id="id_username" name="username" type="text" value="{{ values.username }}" required>
+        </div>
+        <div class="field">
+          <label for="id_email">Email (optional)</label>
+          <input id="id_email" name="email" type="email" value="{{ values.email }}">
+        </div>
+        <div class="field">
+          <label for="id_password">Password</label>
+          <input id="id_password" name="password" type="password" required>
+        </div>
+        <button type="submit" class="btn" style="width:100%;">Create account</button>
+      </form>
+      <p class="subtitle" style="margin-top:14px;text-align:center;">
+        Already registered? <a href="{% url 'web-login' %}">Sign in</a>
+      </p>
+    </div>
+  </div>
+</body>
+</html>

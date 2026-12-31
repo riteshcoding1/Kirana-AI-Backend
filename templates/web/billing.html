@@ -1,0 +1,141 @@
+{% extends "web/base.html" %}
+{% block title %}Billing · Kirana AI{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Billing</h1>
+    <p class="subtitle">Create cash, credit, or partial bills with automatic stock updates.</p>
+  </div>
+</div>
+
+<div id="bill-notice"></div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Create Bill</h2>
+    <form id="bill-form">
+      <div class="field">
+        <label for="bill-product">Product</label>
+        <select id="bill-product" required>
+          {% for p in products %}
+            <option value="{{ p.id }}" data-price="{{ p.price_paise }}" data-unit="{{ p.unit }}">
+              {{ p.name }} ({{ p.formatted_price }}/{{ p.unit }}, stock {{ p.stock }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="bill-qty">Quantity (pieces, grams, or millilitres)</label>
+        <input id="bill-qty" type="number" min="1" value="1" required>
+      </div>
+      <div class="field">
+        <label for="bill-mode">Payment Mode</label>
+        <select id="bill-mode">
+          <option value="cash">Cash</option>
+          <option value="credit">Credit (Udhari)</option>
+          <option value="partial">Partial</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="bill-customer">Customer (required for credit/partial)</label>
+        <select id="bill-customer">
+          <option value="">Walk-in customer</option>
+          {% for c in customers %}
+            <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div id="partial-wrap" class="field hidden">
+        <label for="bill-paid-rupees">Paid Now (₹)</label>
+        <input id="bill-paid-rupees" type="number" min="0.01" step="0.01">
+      </div>
+      <p id="bill-estimate" class="subtitle" style="margin-bottom:12px;">Estimated total: ₹0</p>
+      <button type="submit" class="btn">Generate Bill</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Recent Bills</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Bill #</th><th>Customer</th><th>Mode</th><th>Total</th><th>Due</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for b in bills %}
+            <tr>
+              <td>{{ b.bill_number }}</td>
+              <td>{{ b.customer_name }}</td>
+              <td>{{ b.payment_mode }}</td>
+              <td>{{ b.formatted_total }}</td>
+              <td>{{ b.formatted_due }}</td>
+              <td><a href="{% url 'web-bill-receipt' b.id %}">Receipt</a></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6">No bills yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const { apiRequest, el, formatPaise } = window.KiranaApp;
+    const prod = document.getElementById('bill-product');
+    const qty = document.getElementById('bill-qty');
+    const mode = document.getElementById('bill-mode');
+    const cust = document.getElementById('bill-customer');
+    const partialWrap = document.getElementById('partial-wrap');
+    const paidInput = document.getElementById('bill-paid-rupees');
+    const estimate = document.getElementById('bill-estimate');
+    const notice = document.getElementById('bill-notice');
+
+    function updateEstimate() {
+      const opt = prod.options[prod.selectedIndex];
+      if (!opt) return;
+      const price = Number(opt.dataset.price || 0);
+      const unit = opt.dataset.unit;
+      const q = Number(qty.value || 0);
+      const total = unit === 'pc' ? price * q : Math.floor((price * q + 500) / 1000);
+      estimate.textContent = 'Estimated total: ' + formatPaise(total);
+    }
+
+    mode.addEventListener('change', () => {
+      partialWrap.classList.toggle('hidden', mode.value !== 'partial');
+    });
+    prod.addEventListener('change', updateEstimate);
+    qty.addEventListener('input', updateEstimate);
+    updateEstimate();
+
+    document.getElementById('bill-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      notice.innerHTML = '';
+      const payload = {
+        payment_mode: mode.value,
+        line_items: [{ product: Number(prod.value), quantity: Number(qty.value) }],
+      };
+      if (cust.value) payload.customer = Number(cust.value);
+      if (mode.value === 'partial') {
+        payload.paid_paise = Math.round(Number(paidInput.value || 0) * 100);
+      }
+      try {
+        const res = await apiRequest('/api/bills/', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        const box = el('div', 'notice ok', 'Created ' + res.bill_number + ' (' + formatPaise(res.total_paise) + '). ');
+        const link = el('a', '', 'Print receipt');
+        link.href = '/bills/' + res.id + '/receipt/';
+        box.appendChild(link);
+        notice.appendChild(box);
+      } catch (err) {
+        notice.appendChild(el('div', 'notice error', err.message));
+      }
+    });
+  })();
+</script>
+{% endblock %}

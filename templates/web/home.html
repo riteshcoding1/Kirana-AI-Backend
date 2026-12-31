@@ -1,0 +1,148 @@
+{% extends "web/base.html" %}
+{% block title %}AI Assistant · Kirana AI{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>{{ greeting }}</h1>
+    <p class="subtitle">
+      {% if shop %}{{ shop.name }} · {% endif %}
+      Voice-first assistant
+      <span class="badge warn">{{ ai_mode }}</span>
+    </p>
+  </div>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Today's Sales</div>
+    <div class="stat-value ok">{{ formatted_sales }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Pending Udhari</div>
+    <div class="stat-value accent">{{ formatted_udhari }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Low Stock</div>
+    <div class="stat-value warn">{{ summary.low_stock_count|default:0 }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Overdue Customers</div>
+    <div class="stat-value danger">{{ summary.overdue_customers_count|default:0 }}</div>
+  </div>
+</div>
+
+<div class="card voice-hub">
+  <div id="mic-ring-wrap" class="mic-ring-wrap">
+    <button type="button" id="home-mic-btn" class="mic-btn" aria-label="Start voice command">🎙️</button>
+  </div>
+  <div id="mic-status" class="mic-status">Tap microphone or type a command in Hindi or English</div>
+
+  <form id="assistant-form" class="chat-form">
+    <input id="assistant-input" type="text" placeholder="Type e.g. 2 kilo chawal ka bill banao">
+    <button type="submit" class="btn">Send</button>
+  </form>
+
+  <div class="chip-row">
+    <button type="button" class="chip" data-cmd="Rahul ki kitni udhari baki hai?">Rahul ki kitni udhari baki hai?</button>
+    <button type="button" class="chip" data-cmd="2 kilo chawal ka bill banao.">2 kilo chawal ka bill banao.</button>
+    <button type="button" class="chip" data-cmd="Rahul se 500 rupaye mile.">Rahul se 500 rupaye mile.</button>
+    <button type="button" class="chip" data-cmd="Aaj kitni sale hui?">Aaj kitni sale hui?</button>
+    <button type="button" class="chip" data-cmd="Kiska payment overdue hai?">Kiska payment overdue hai?</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Conversation & Confirmations</h2>
+  <div id="pending-actions-list">
+    {% for action in pending_actions %}
+      <div class="confirm-card" data-existing-action="{{ action.id }}" data-summary="{{ action.summary }}" data-type="{{ action.action_type }}">
+        <div><strong>{{ action.get_action_type_display }}:</strong> {{ action.summary }}</div>
+      </div>
+    {% endfor %}
+  </div>
+  <div id="conversation-feed" class="conversation">
+    {% for msg in history %}
+      <div class="msg {{ msg.role }}">{{ msg.text }}</div>
+    {% empty %}
+      <div class="msg assistant">Namaste! Aap price lookup, udhari balance, billing, ya Paisa Mila voice se kar sakte hain.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const { apiRequest, el, createPendingActionCard, startSpeech } = window.KiranaApp;
+    const feed = document.getElementById('conversation-feed');
+    const pendingBox = document.getElementById('pending-actions-list');
+    const form = document.getElementById('assistant-form');
+    const input = document.getElementById('assistant-input');
+    const micBtn = document.getElementById('home-mic-btn');
+    const ring = document.getElementById('mic-ring-wrap');
+    const statusText = document.getElementById('mic-status');
+
+    // Upgrade server-rendered pending action cards into interactive ones.
+    pendingBox.querySelectorAll('[data-existing-action]').forEach((node) => {
+      const card = createPendingActionCard({
+        id: Number(node.dataset.existingAction),
+        action_type: node.dataset.type,
+        summary: node.dataset.summary,
+        status: 'pending',
+      });
+      node.replaceWith(card);
+    });
+
+    async function sendCommand(text) {
+      const clean = (text || '').trim();
+      if (!clean) return;
+      feed.appendChild(el('div', 'msg user', clean));
+      feed.scrollTop = feed.scrollHeight;
+      try {
+        const res = await apiRequest('/api/assistant/message/', {
+          method: 'POST',
+          body: JSON.stringify({ text: clean }),
+        });
+        feed.appendChild(el('div', 'msg assistant', res.reply));
+        if (res.pending_action) {
+          pendingBox.prepend(createPendingActionCard(res.pending_action));
+        }
+        if (res.data_card && res.data_card.type === 'reminder_draft' && res.data_card.data.whatsapp_url) {
+          const link = el('a', 'btn secondary sm', 'Open WhatsApp Reminder');
+          link.href = res.data_card.data.whatsapp_url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          feed.appendChild(link);
+        }
+        feed.scrollTop = feed.scrollHeight;
+      } catch (err) {
+        feed.appendChild(el('div', 'notice error', err.message));
+      }
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = input.value;
+      input.value = '';
+      sendCommand(val);
+    });
+
+    document.querySelectorAll('.chip[data-cmd]').forEach((btn) => {
+      btn.addEventListener('click', () => sendCommand(btn.dataset.cmd));
+    });
+
+    micBtn.addEventListener('click', () => {
+      startSpeech(
+        (transcript) => {
+          input.value = transcript;
+          sendCommand(transcript);
+        },
+        (msg, listening) => {
+          statusText.textContent = msg;
+          ring.classList.toggle('listening', Boolean(listening));
+        }
+      );
+    });
+  })();
+</script>
+{% endblock %}

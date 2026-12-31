@@ -1,0 +1,65 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Kirana AI{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar no-print">
+      <div class="brand">
+        <span class="brand-dot">K</span>
+        <span>Kirana AI</span>
+      </div>
+      <a href="{% url 'web-home' %}" class="nav-link {% if nav == 'home' %}active{% endif %}">🎙️ Home · AI</a>
+      <a href="{% url 'web-billing' %}" class="nav-link {% if nav == 'billing' %}active{% endif %}">🧾 Billing</a>
+      <a href="{% url 'web-inventory' %}" class="nav-link {% if nav == 'inventory' %}active{% endif %}">📦 Inventory</a>
+      <a href="{% url 'web-khata' %}" class="nav-link {% if nav == 'khata' %}active{% endif %}">📒 Khata</a>
+      <a href="{% url 'web-more' %}" class="nav-link {% if nav == 'more' %}active{% endif %}">⚙️ More</a>
+      <div class="sidebar-footer">
+        <div><strong>{{ request.user.first_name|default:request.user.username }}</strong></div>
+        {% if shop %}<div>{{ shop.name }}</div>{% endif %}
+        <div style="margin-top:8px;">
+          <a href="{% url 'web-logout' %}">Sign out</a>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <nav class="bottom-nav no-print">
+    <a href="{% url 'web-home' %}" class="{% if nav == 'home' %}active{% endif %}"><span>🎙️</span>Home</a>
+    <a href="{% url 'web-billing' %}" class="{% if nav == 'billing' %}active{% endif %}"><span>🧾</span>Billing</a>
+    <a href="{% url 'web-inventory' %}" class="{% if nav == 'inventory' %}active{% endif %}"><span>📦</span>Stock</a>
+    <a href="{% url 'web-khata' %}" class="{% if nav == 'khata' %}active{% endif %}"><span>📒</span>Khata</a>
+    <a href="{% url 'web-more' %}" class="{% if nav == 'more' %}active{% endif %}"><span>⚙️</span>More</a>
+  </nav>
+
+  {% if nav != 'home' %}
+  <button type="button" id="fab-mic" class="fab-mic no-print" title="Ask Kirana AI">🎙️</button>
+  <div id="voice-drawer-backdrop" class="drawer-backdrop hidden no-print">
+    <div class="drawer">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong>Kirana AI Voice Assistant</strong>
+        <button type="button" id="voice-drawer-close" class="btn secondary sm">Close</button>
+      </div>
+      <form id="drawer-form" class="chat-form">
+        <input id="drawer-input" type="text" placeholder="Rahul ki kitni udhari baki hai?">
+        <button type="button" id="drawer-mic-btn" class="btn secondary" title="Speak">🎙️</button>
+        <button type="submit" class="btn">Ask</button>
+      </form>
+      <div id="drawer-output"></div>
+    </div>
+  </div>
+  {% endif %}
+
+  <script src="{% static 'js/app.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

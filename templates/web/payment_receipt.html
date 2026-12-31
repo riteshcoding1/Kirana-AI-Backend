@@ -1,0 +1,30 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Payment {{ payment.receipt_number }}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <div class="receipt-box">
+    <h1 style="margin:0 0 4px;">{{ payment.shop.name }}</h1>
+    <p class="subtitle">Paisa Mila Receipt #{{ payment.receipt_number }} · {{ payment.created_at|date:"d M Y, h:i A" }}</p>
+    <p>
+      <strong>Customer:</strong> {{ payment.customer.name }}<br>
+      <strong>Method:</strong> {{ payment.get_method_display }}
+      {% if payment.reference %}<br><strong>Ref:</strong> {{ payment.reference }}{% endif %}
+    </p>
+    <div style="background:var(--ok-soft);padding:14px;border-radius:10px;margin:14px 0;">
+      <div style="font-size:1.3rem;font-weight:800;color:var(--ok);">Received {{ formatted_amount }}</div>
+      <div>Previous balance: {{ formatted_before }}</div>
+      <div><strong>Remaining balance: {{ formatted_after }}</strong></div>
+    </div>
+    <div class="no-print" style="display:flex;gap:8px;">
+      <button type="button" class="btn" onclick="window.print()">Print Receipt</button>
+      <a href="{% url 'web-khata' %}?customer={{ payment.customer_id }}" class="btn secondary">Back to Khata</a>
+    </div>
+  </div>
+</body>
+</html>

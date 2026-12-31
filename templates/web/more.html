@@ -1,0 +1,145 @@
+{% extends "web/base.html" %}
+{% block title %}More · Kirana AI{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Reports, Reminders & Tools</h1>
+    <p class="subtitle">AI mode: <span class="badge warn">{{ ai_mode }}</span> · REST API ready at <code>/api/</code></p>
+  </div>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card"><div class="stat-label">Today's Sales</div><div class="stat-value ok">{{ formatted_sales }}</div></div>
+  <div class="stat-card"><div class="stat-label">Collected Today</div><div class="stat-value ok">{{ formatted_collected }}</div></div>
+  <div class="stat-card"><div class="stat-label">Pending Udhari</div><div class="stat-value accent">{{ formatted_udhari }}</div></div>
+  <div class="stat-card"><div class="stat-label">Overdue Amount</div><div class="stat-value danger">{{ formatted_overdue }}</div></div>
+</div>
+
+<div id="more-notice"></div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Payment Reminders</h2>
+    <form id="reminder-form">
+      <div class="field">
+        <label>Customer</label>
+        <select name="customer" required>
+          {% for c in customers %}
+            <option value="{{ c.id }}">{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>Channel</label>
+        <select name="channel">
+          <option value="whatsapp">WhatsApp (draft + wa.me link)</option>
+          <option value="email">Email</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="submit" class="btn">Draft Reminder</button>
+        <button type="button" id="draft-overdue-btn" class="btn secondary">Draft for All Overdue</button>
+      </div>
+    </form>
+    <div class="table-wrap" style="margin-top:14px;">
+      <table>
+        <thead><tr><th>Customer</th><th>Channel</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          {% for r in reminders %}
+            <tr>
+              <td>{{ r.customer.name }}</td>
+              <td>{{ r.get_channel_display }}</td>
+              <td>{{ r.status }}</td>
+              <td>
+                {% if r.whatsapp_url %}
+                  <a href="{{ r.whatsapp_url }}" target="_blank" rel="noopener noreferrer">Open WA</a>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4">No reminders yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>AI Invoice Scan (Text Draft)</h2>
+    <p class="subtitle">Paste extracted invoice lines like <code>Rice 10 kg @ 55</code> to create a stock-receipt confirmation card.</p>
+    <form id="scan-form" style="margin-top:10px;">
+      <div class="field"><label>Supplier (optional)</label><input name="supplier_name"></div>
+      <div class="field">
+        <label>Invoice Lines</label>
+        <textarea name="text" rows="4" placeholder="Rice 10 kg @ 55&#10;Soap 20 pc @ 24" required></textarea>
+      </div>
+      <button type="submit" class="btn">Scan & Draft Stock Receipt</button>
+    </form>
+    <div id="scan-output" style="margin-top:12px;"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const { apiRequest, el, createPendingActionCard } = window.KiranaApp;
+    const notice = document.getElementById('more-notice');
+
+    document.getElementById('reminder-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      notice.innerHTML = '';
+      const fd = new FormData(e.target);
+      try {
+        const res = await apiRequest('/api/reminders/', {
+          method: 'POST',
+          body: JSON.stringify({ customer: Number(fd.get('customer')), channel: fd.get('channel') }),
+        });
+        const box = el('div', 'notice ok', 'Drafted reminder for ' + res.customer_name + '. ');
+        if (res.whatsapp_url) {
+          const link = el('a', '', 'Open WhatsApp');
+          link.href = res.whatsapp_url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          box.appendChild(link);
+        }
+        notice.appendChild(box);
+      } catch (err) {
+        notice.appendChild(el('div', 'notice error', err.message));
+      }
+    });
+
+    document.getElementById('draft-overdue-btn').addEventListener('click', async () => {
+      notice.innerHTML = '';
+      try {
+        const res = await apiRequest('/api/reminders/draft-overdue/', {
+          method: 'POST',
+          body: JSON.stringify({ channel: 'whatsapp' }),
+        });
+        notice.appendChild(el('div', 'notice ok', 'Drafted ' + res.length + ' overdue reminder(s).'));
+      } catch (err) {
+        notice.appendChild(el('div', 'notice error', err.message));
+      }
+    });
+
+    const scanOut = document.getElementById('scan-output');
+    document.getElementById('scan-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      scanOut.innerHTML = '';
+      const fd = new FormData(e.target);
+      try {
+        const res = await apiRequest('/api/assistant/invoice-scan/', {
+          method: 'POST',
+          body: JSON.stringify({
+            supplier_name: fd.get('supplier_name') || '',
+            text: fd.get('text') || '',
+          }),
+        });
+        scanOut.appendChild(createPendingActionCard(res.pending_action));
+      } catch (err) {
+        scanOut.appendChild(el('div', 'notice error', err.message));
+      }
+    });
+  })();
+</script>
+{% endblock %}

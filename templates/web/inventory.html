@@ -1,0 +1,145 @@
+{% extends "web/base.html" %}
+{% block title %}Inventory · Kirana AI{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Inventory</h1>
+    <p class="subtitle">Manage products, prices (in paise), low-stock alerts, and stock receipts.</p>
+  </div>
+</div>
+
+<div id="inv-notice"></div>
+
+<div class="card">
+  <form method="get" class="chat-form" style="max-width:100%;margin:0;">
+    <input name="search" type="text" value="{{ search }}" placeholder="Search by product name or SKU">
+    <label style="display:flex;align-items:center;gap:6px;margin:0;white-space:nowrap;">
+      <input type="checkbox" name="low_stock" value="1" {% if low_only %}checked{% endif %} style="width:auto;">
+      Low stock only
+    </label>
+    <button type="submit" class="btn secondary">Filter</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Products</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Name</th><th>SKU</th><th>Price</th><th>Stock</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for p in products %}
+          <tr>
+            <td>{{ p.name }}</td>
+            <td>{{ p.sku }}</td>
+            <td>{{ p.formatted_price }}/{{ p.unit }}</td>
+            <td>{{ p.stock }}</td>
+            <td>
+              {% if p.is_low_stock %}
+                <span class="badge low">Low stock</span>
+              {% else %}
+                <span class="badge ok">OK</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">No products found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Add Product</h2>
+    <form id="product-form">
+      <div class="field"><label>Name</label><input name="name" required></div>
+      <div class="field"><label>SKU</label><input name="sku" required></div>
+      <div class="field">
+        <label>Unit</label>
+        <select name="unit">
+          <option value="pc">Piece / packet</option>
+          <option value="kg">Kilogram (stock in g)</option>
+          <option value="L">Litre (stock in ml)</option>
+        </select>
+      </div>
+      <div class="field"><label>Price (₹)</label><input name="price_rupees" type="number" step="0.01" min="0.01" required></div>
+      <div class="field"><label>Opening Stock (pc / g / ml)</label><input name="stock" type="number" min="0" value="0"></div>
+      <div class="field"><label>Low-stock Threshold</label><input name="low_stock_threshold" type="number" min="0" value="0"></div>
+      <button type="submit" class="btn">Save Product</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Record Stock Receipt</h2>
+    <form id="receipt-form">
+      <div class="field">
+        <label>Product</label>
+        <select name="product" required>
+          {% for p in products %}
+            <option value="{{ p.id }}">{{ p.name }} ({{ p.sku }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field"><label>Quantity added (pc / g / ml)</label><input name="quantity" type="number" min="1" required></div>
+      <div class="field"><label>Supplier (optional)</label><input name="supplier_name"></div>
+      <div class="field"><label>Reference (optional)</label><input name="reference"></div>
+      <button type="submit" class="btn">Add Stock</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const { apiRequest, el } = window.KiranaApp;
+    const notice = document.getElementById('inv-notice');
+
+    document.getElementById('product-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      notice.innerHTML = '';
+      const fd = new FormData(e.target);
+      try {
+        const res = await apiRequest('/api/products/', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: fd.get('name'),
+            sku: fd.get('sku'),
+            unit: fd.get('unit'),
+            price_paise: Math.round(Number(fd.get('price_rupees')) * 100),
+            stock: Number(fd.get('stock') || 0),
+            low_stock_threshold: Number(fd.get('low_stock_threshold') || 0),
+          }),
+        });
+        notice.appendChild(el('div', 'notice ok', 'Added ' + res.name + '. Refresh to see updated table.'));
+        e.target.reset();
+      } catch (err) {
+        notice.appendChild(el('div', 'notice error', err.message));
+      }
+    });
+
+    document.getElementById('receipt-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      notice.innerHTML = '';
+      const fd = new FormData(e.target);
+      try {
+        const res = await apiRequest('/api/stock-receipts/', {
+          method: 'POST',
+          body: JSON.stringify({
+            supplier_name: fd.get('supplier_name') || '',
+            reference: fd.get('reference') || '',
+            items: [{ product: Number(fd.get('product')), quantity: Number(fd.get('quantity')) }],
+          }),
+        });
+        notice.appendChild(el('div', 'notice ok', 'Stock receipt #' + res.id + ' recorded. Refresh to view new stock.'));
+        e.target.reset();
+      } catch (err) {
+        notice.appendChild(el('div', 'notice error', err.message));
+      }
+    });
+  })();
+</script>
+{% endblock %}

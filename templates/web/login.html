@@ -1,0 +1,40 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Kirana AI</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <div class="auth-page">
+    <div class="card auth-card">
+      <div class="brand" style="padding:0 0 12px;">
+        <span class="brand-dot">K</span>
+        <span>Kirana AI</span>
+      </div>
+      <h1 style="margin:0 0 6px;font-size:1.35rem;">Welcome back</h1>
+      <p class="subtitle" style="margin-bottom:16px;">Sign in to manage billing, Khata, and inventory.</p>
+      {% if form.errors %}
+        <div class="notice error">Invalid username or password.</div>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+        <div class="field">
+          <label for="id_username">Username</label>
+          <input id="id_username" name="username" type="text" required autofocus>
+        </div>
+        <div class="field">
+          <label for="id_password">Password</label>
+          <input id="id_password" name="password" type="password" required>
+        </div>
+        <button type="submit" class="btn" style="width:100%;">Sign in</button>
+      </form>
+      <p class="subtitle" style="margin-top:14px;text-align:center;">
+        New shopkeeper? <a href="{% url 'web-register' %}">Create an account</a>
+      </p>
+    </div>
+  </div>
+</body>
+</html>
