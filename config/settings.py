@@ -28,6 +28,7 @@ INSTALLED_APPS = [
     'inventory',
     'billing',
     'reminders',
+    'assistant',
 ]
 
 MIDDLEWARE = [
@@ -120,3 +121,4 @@ DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'no-reply@kirana-ai.lo
 
 WHATSAPP_API_URL = os.environ.get('WHATSAPP_API_URL', '')
 WHATSAPP_API_TOKEN = os.environ.get('WHATSAPP_API_TOKEN', '')
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
